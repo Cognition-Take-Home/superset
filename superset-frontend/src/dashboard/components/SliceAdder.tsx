@@ -19,7 +19,7 @@
 /* eslint-env browser */
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import AutoSizer from 'react-virtualized-auto-sizer';
-import { FixedSizeList as List } from 'react-window';
+import { List, type RowComponentProps } from 'react-window';
 // @ts-expect-error
 import { createFilter } from 'react-search-input';
 import { t } from '@apache-superset/core/translation';
@@ -315,10 +315,20 @@ function SliceAdder({
   );
 
   const rowRenderer = useCallback(
-    ({ index, style }: { index: number; style: React.CSSProperties }) => {
-      const cellData = filteredSlices[index];
+    ({
+      index,
+      style,
+      filteredSlices: slices,
+      selectedSliceIdsSet: selectedSet,
+      editMode: isEditMode,
+    }: RowComponentProps<{
+      filteredSlices: Slice[];
+      selectedSliceIdsSet: Set<number>;
+      editMode: boolean;
+    }>) => {
+      const cellData = slices[index];
 
-      const isSelected = selectedSliceIdsSet.has(cellData.slice_id);
+      const isSelected = selectedSet.has(cellData.slice_id);
       const type = CHART_TYPE;
       const id = NEW_CHART_ID;
 
@@ -337,7 +347,7 @@ function SliceAdder({
           index={index}
           depth={0}
           disableDragDrop={isSelected}
-          editMode={editMode}
+          editMode={isEditMode}
           // we must use a custom drag preview within the List because
           // it does not seem to work within a fixed-position container
           useEmptyDragPreview
@@ -361,7 +371,7 @@ function SliceAdder({
         </DragDroppable>
       );
     },
-    [filteredSlices, selectedSliceIdsSet, editMode],
+    [],
   );
 
   return (
@@ -441,14 +451,12 @@ function SliceAdder({
           <AutoSizer>
             {({ height, width }: { height: number; width: number }) => (
               <List
-                width={width}
-                height={height}
-                itemCount={filteredSlices.length}
-                itemSize={DEFAULT_CELL_HEIGHT}
-                itemKey={index => filteredSlices[index].slice_id}
-              >
-                {rowRenderer}
-              </List>
+                style={{ width, height }}
+                rowCount={filteredSlices.length}
+                rowHeight={DEFAULT_CELL_HEIGHT}
+                rowProps={{ filteredSlices, selectedSliceIdsSet, editMode }}
+                rowComponent={rowRenderer}
+              />
             )}
           </AutoSizer>
         </ChartList>

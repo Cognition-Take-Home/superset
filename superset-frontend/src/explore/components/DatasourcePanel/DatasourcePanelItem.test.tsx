@@ -27,7 +27,7 @@ import DatasourcePanelItem, {
 import { FoldersEditorItemType } from 'src/components/Datasource/types';
 import { MetricItem, ColumnItem } from './types';
 
-const mockData: DatasourcePanelItemProps['data'] = {
+const mockData: Omit<DatasourcePanelItemProps, 'index' | 'style'> = {
   flattenedItems: [
     { type: 'header', depth: 0, folderId: '1', height: 50 },
     ...metrics.map((m, idx) => ({
@@ -82,11 +82,13 @@ const mockData: DatasourcePanelItemProps['data'] = {
   collapsedFolderIds: new Set(),
 };
 
-const setup = (data: DatasourcePanelItemProps['data'] = mockData) =>
+const setup = (
+  data: Omit<DatasourcePanelItemProps, 'index' | 'style'> = mockData,
+) =>
   render(
     <>
       {data.flattenedItems.map((_, index) => (
-        <DatasourcePanelItem index={index} data={data} style={{}} />
+        <DatasourcePanelItem index={index} {...data} style={{}} />
       ))}
     </>,
     { useDnd: true, useRedux: true, initialState: { explore: {} } },

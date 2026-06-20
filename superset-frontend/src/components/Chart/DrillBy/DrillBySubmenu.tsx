@@ -44,7 +44,7 @@ import {
   Icons,
 } from '@superset-ui/core/components';
 import { debounce } from 'lodash';
-import { FixedSizeList as List } from 'react-window';
+import { List, type RowComponentProps } from 'react-window';
 import { InputRef } from 'antd';
 import { MenuItemTooltip } from '../DisabledMenuItemTooltip';
 import { VirtualizedMenuItem } from '../MenuItemWithTruncation';
@@ -192,19 +192,18 @@ export const DrillBySubmenu = ({
 
   const Row = ({
     index,
-    data,
+    columns,
+    onItemSelect,
     style,
-  }: {
-    index: number;
-    data: { columns: Column[] };
-    style: CSSProperties;
-  }) => {
-    const { columns } = data;
+  }: RowComponentProps<{
+    columns: Column[];
+    onItemSelect: (event: React.MouseEvent, column: Column) => void;
+  }>) => {
     const column = columns[index];
     return (
       <VirtualizedMenuItem
         tooltipText={column.verbose_name || column.column_name}
-        onClick={e => handleSelection(e, column)}
+        onClick={e => onItemSelect(e, column)}
         style={style}
       >
         {column.verbose_name || column.column_name}
@@ -259,15 +258,13 @@ export const DrillBySubmenu = ({
         </div>
       ) : filteredColumns.length ? (
         <List
-          width="100%"
-          height={SUBMENU_HEIGHT}
-          itemSize={35}
-          itemCount={filteredColumns.length}
-          itemData={{ columns: filteredColumns }}
+          style={{ width: '100%', height: SUBMENU_HEIGHT }}
+          rowHeight={35}
+          rowCount={filteredColumns.length}
+          rowProps={{ columns: filteredColumns, onItemSelect: handleSelection }}
           overscanCount={20}
-        >
-          {Row}
-        </List>
+          rowComponent={Row}
+        />
       ) : (
         <div
           css={css`

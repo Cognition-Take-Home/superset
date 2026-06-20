@@ -24,8 +24,12 @@ import {
 } from 'antd/es/table';
 import classNames from 'classnames';
 import { useResizeDetector } from 'react-resize-detector';
-import { useEffect, useRef, useState, useCallback, CSSProperties } from 'react';
-import { VariableSizeGrid as Grid } from 'react-window';
+import React, { useRef, useState, useCallback } from 'react';
+import {
+  Grid,
+  type GridImperativeAPI,
+  type CellComponentProps,
+} from 'react-window';
 import { safeHtmlSpan } from '@superset-ui/core';
 import { useTheme, styled } from '@apache-superset/core/theme';
 
@@ -70,6 +74,57 @@ const StyledTable = styled(AntTable)(
 
 const SMALL = 39;
 const MIDDLE = 47;
+
+interface VirtualCellColumn {
+  dataIndex?: string | number | readonly (string | number)[];
+  render?: (value: unknown, record: object, index: number) => React.ReactNode;
+  width?: string | number;
+}
+
+interface VirtualCellData {
+  rawData: object[];
+  mergedColumns: VirtualCellColumn[];
+  allowHTML: boolean;
+  cellSize: number;
+}
+
+function VirtualCellComponent({
+  columnIndex,
+  rowIndex,
+  style,
+  rawData,
+  mergedColumns,
+  allowHTML,
+  cellSize,
+}: CellComponentProps<VirtualCellData>) {
+  const theme = useTheme();
+  const data = rawData?.[rowIndex] as Record<string, unknown> | undefined;
+  let content: React.ReactNode = data?.[
+    mergedColumns[columnIndex]?.dataIndex as string
+  ] as React.ReactNode;
+  const render = mergedColumns[columnIndex]?.render;
+  if (typeof render === 'function') {
+    content = render(content, data as object, rowIndex);
+  }
+
+  if (allowHTML && typeof content === 'string') {
+    content = safeHtmlSpan(content);
+  }
+
+  return (
+    <StyledCell
+      className={classNames('virtual-table-cell', {
+        'virtual-table-cell-last': columnIndex === mergedColumns.length - 1,
+      })}
+      style={style}
+      title={typeof content === 'string' ? content : undefined}
+      theme={theme}
+      height={cellSize}
+    >
+      {content}
+    </StyledCell>
+  );
+}
 
 const VirtualTable = <RecordType extends object>(
   props: VirtualTableProps<RecordType>,
@@ -126,34 +181,21 @@ const VirtualTable = <RecordType extends object>(
       (lastColumn.width as number) + Math.floor(tableWidth - totalWidth);
   }
 
-  const gridRef = useRef<any>();
-  const [connectObject] = useState<any>(() => {
+  const gridRef = useRef<GridImperativeAPI>(null);
+  const [connectObject] = useState<Record<string, unknown>>(() => {
     const obj = {};
     Object.defineProperty(obj, 'scrollLeft', {
-      get: () => {
-        if (gridRef.current) {
-          return gridRef.current?.state?.scrollLeft;
-        }
-        return 0;
-      },
+      get: () => gridRef.current?.element?.scrollLeft ?? 0,
       set: (scrollLeft: number) => {
-        if (gridRef.current) {
-          gridRef.current.scrollTo({ scrollLeft });
+        const el = gridRef.current?.element;
+        if (el) {
+          el.scrollLeft = scrollLeft;
         }
       },
     });
 
     return obj;
   });
-
-  const resetVirtualGrid = () => {
-    gridRef.current?.resetAfterIndices({
-      columnIndex: 0,
-      shouldForceUpdate: true,
-    });
-  };
-
-  useEffect(() => resetVirtualGrid, [tableWidth, columns, size]);
 
   /*
    * antd Table has a runtime error when it tries to fire the onChange event triggered from a pageChange
@@ -166,7 +208,10 @@ const VirtualTable = <RecordType extends object>(
      * We intentionally leave horizontal scroll where it was so user can focus on
      * specific range of columns as they page through data
      */
-    gridRef.current?.scrollTo?.({ scrollTop: 0 });
+    const el = gridRef.current?.element;
+    if (el) {
+      el.scrollTop = 0;
+    }
 
     onChange?.(
       {
@@ -192,61 +237,27 @@ const VirtualTable = <RecordType extends object>(
     const cellSize = size === TableSize.Middle ? MIDDLE : SMALL;
     return (
       <Grid
-        ref={gridRef}
+        gridRef={gridRef}
         className="virtual-grid"
         columnCount={mergedColumns.length}
         columnWidth={(index: number) => {
           const { width = DEFAULT_COL_WIDTH } = mergedColumns[index];
           return width as number;
         }}
-        height={height || (scroll!.y as number)}
+        style={{ height: height || (scroll!.y as number), width: tableWidth }}
         rowCount={rawData.length}
-        rowHeight={() => cellSize}
-        width={tableWidth}
-        onScroll={({ scrollLeft }: { scrollLeft: number }) => {
-          onScroll({ scrollLeft });
+        rowHeight={cellSize}
+        cellComponent={VirtualCellComponent}
+        cellProps={{
+          rawData: rawData as object[],
+          mergedColumns: mergedColumns as VirtualCellColumn[],
+          allowHTML,
+          cellSize,
         }}
-      >
-        {({
-          columnIndex,
-          rowIndex,
-          style,
-        }: {
-          columnIndex: number;
-          rowIndex: number;
-          style: CSSProperties;
-        }) => {
-          const data: any = rawData?.[rowIndex];
-          // Set default content
-          let content =
-            data?.[(mergedColumns as any)?.[columnIndex]?.dataIndex];
-          // Check if the column has a render function
-          const render = mergedColumns[columnIndex]?.render;
-          if (typeof render === 'function') {
-            // Use render function to generate formatted content using column's render function
-            content = render(content, data, rowIndex);
-          }
-
-          if (allowHTML && typeof content === 'string') {
-            content = safeHtmlSpan(content);
-          }
-
-          return (
-            <StyledCell
-              className={classNames('virtual-table-cell', {
-                'virtual-table-cell-last':
-                  columnIndex === mergedColumns.length - 1,
-              })}
-              style={style}
-              title={typeof content === 'string' ? content : undefined}
-              theme={theme}
-              height={cellSize}
-            >
-              {content}
-            </StyledCell>
-          );
+        onScroll={(e: React.UIEvent<HTMLDivElement>) => {
+          onScroll({ scrollLeft: e.currentTarget.scrollLeft });
         }}
-      </Grid>
+      />
     );
   };
 
